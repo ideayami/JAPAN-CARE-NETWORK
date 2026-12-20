@@ -4,16 +4,47 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
 const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const CATEGORIES = ['病院・診療所','歯科医院','薬局','訪問診療・訪問看護','介護施設','介護サービス','地域包括支援センター','障害福祉サービス','子育て支援','児童相談所','生活支援・相談窓口','生活困窮者支援','フードバンク','DV相談窓口','福祉団体・NPO','医療・介護制度'];
+const BOOKMARK_CATEGORIES = ['病院・診療所','歯科医院','薬局','訪問診療・訪問看護','介護施設','介護サービス','地域包括支援センター','障害福祉サービス','子育て支援','児童相談所','生活支援・相談窓口','生活困窮者支援','フードバンク','DV相談窓口','福祉団体・NPO','医療・介護制度'];
 
 const SOURCES = [
-  { name: '厚生労働省', url: 'https://www.mhlw.go.jp/', note: '医療・介護・福祉制度' },
-  { name: 'こども家庭庁', url: 'https://www.cfa.go.jp/', note: '子ども・家庭支援情報' },
-  { name: 'WAM NET', url: 'https://www.wam.go.jp/', note: '福祉・医療関連情報' },
-  { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '人口・高齢化・地域統計' },
+  { name: '厚生労働省「医療情報ネットのオープンデータ」', url: 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html', note: '病院・診療所・歯科診療所・助産所・薬局（2026年6月1日時点）', status: '取得済み・集計と抽出一覧を掲載（2026年12月20日取得）' },
+  { name: '厚生労働省「介護サービスの情報公表システム オープンデータ」', url: 'https://www.mhlw.go.jp/stf/kaigo-kouhyou_opendata.html', note: '介護サービス事業所35種類（2026年6月末時点、2026年7月9日出力）', status: '取得済み・集計と抽出一覧を掲載（2026年12月20日取得）。介護サービス情報公表システムから抽出したデータを加工して作成' },
+  { name: 'こども家庭庁', url: 'https://www.cfa.go.jp/', note: '子ども・家庭支援情報', status: '未取得（公式ページへのリンクのみ。利用条件確認後に段階実装）' },
+  { name: 'WAM NET', url: 'https://www.wam.go.jp/', note: '福祉・医療関連情報', status: '未取得（公式ページへのリンクのみ）' },
+  { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '人口・高齢化・地域統計', status: '未取得（公式ページへのリンクのみ）' },
 ];
 
+type Facility = [string, string, string, string, string, string, number];
+interface CategoryStat { name: string; count: number; source: number }
+interface PrefStat { name: string; medical: number; care: number; hospital: number; clinic: number; dental: number; pharmacy: number; tokuyo: number; roken: number; groupHome: number }
+interface Meta { generated: string; recordCount: number; chunks: number; medicalTotal: number; careTotal: number; categories: CategoryStat[]; prefectures: PrefStat[] }
 interface Bookmark { title: string; category: string; note: string }
+
+let metaCache: Meta | null = null;
+let facilitiesCache: Facility[] | null = null;
+
+async function loadMeta(): Promise<Meta> {
+  if (!metaCache) {
+    const res = await fetch('data/meta.json');
+    if (!res.ok) throw new Error('データの読み込みに失敗しました');
+    metaCache = (await res.json()) as Meta;
+  }
+  return metaCache;
+}
+async function loadFacilities(): Promise<Facility[]> {
+  if (!facilitiesCache) {
+    const meta = await loadMeta();
+    const parts = await Promise.all(
+      Array.from({ length: meta.chunks }, async (_, i) => {
+        const res = await fetch(`data/facilities-${i}.json`);
+        if (!res.ok) throw new Error('施設データの読み込みに失敗しました');
+        return (await res.json()) as Facility[];
+      }),
+    );
+    facilitiesCache = parts.flat();
+  }
+  return facilitiesCache;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -21,6 +52,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   if (text) node.textContent = text;
   return node;
 }
+const fmt = (n: number) => n.toLocaleString('ja-JP');
 
 app.innerHTML = `
   <header class="site-header">
@@ -40,6 +72,7 @@ app.innerHTML = `
   <main id="page-root" class="site-main"></main>
   <footer class="site-footer">
     <p>JAPAN CARE NETWORK — 全国医療・介護・福祉・生活支援ネットワーク</p>
+    <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。</p>
     <p>開発・運用は完全無料です。緊急時は119などの公的な緊急窓口を優先してください。</p>
   </footer>`;
 const rootElement = app.querySelector<HTMLElement>('#page-root');
@@ -47,7 +80,10 @@ if (!rootElement) throw new Error('#page-root が見つかりません');
 const root: HTMLElement = rootElement;
 
 function notice(): HTMLElement {
-  return el('p', 'lead', '公式データ、事業者登録情報、利用者提供情報、未確認情報を区別して表示します。空き状況・受け入れ可否は、施設が公式に提供している情報がある場合に限って掲載します。');
+  return el('p', 'lead', '公式オープンデータの実データを掲載しています。空き状況・受け入れ可否は公式提供情報がないため未確認です（掲載していません）。診断、介護認定の判定、給付受給資格の確定は行いません。');
+}
+function dataNote(meta: Meta): HTMLElement {
+  return el('p', 'meta', `全件集計：医療機関・薬局等 ${fmt(meta.medicalTotal)}件（2026年6月1日時点）＋介護サービス事業所 ${fmt(meta.careTotal)}件（2026年6月末時点）＝ ${fmt(meta.medicalTotal + meta.careTotal)}件。検索できる詳細一覧は、都道府県・分類ごとに均等に抽出した ${fmt(meta.recordCount)}件です（全件ではありません）。出典・取得日・利用条件はデータソース画面に明記しています。`);
 }
 
 function loadBookmarks(): Bookmark[] {
@@ -63,22 +99,25 @@ function sourceCards(): HTMLElement {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '取得状況：公式ページへのリンク（自動取得は利用条件確認後に段階実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', `取得状況：${source.status}`), link);
     grid.append(card);
   }
   return grid;
 }
 
-function renderHome(): void {
+async function renderHome(): Promise<void> {
   const page = el('section', '');
   page.append(el('h1', '', '必要な支援を、すべての地域へ'), notice());
+  const stats = el('div', 'card-grid');
+  stats.append(el('p', '', '実データを読み込んでいます…'));
+  page.append(stats);
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
-    ['支援情報検索', '支援分類・キーワードで検索', '#/search'],
-    ['支援分類一覧', '医療・介護・福祉・子育て・生活支援', '#/categories'],
+    ['支援情報検索', '病院・診療所・薬局・介護事業所をキーワード・都道府県・分類で検索', '#/search'],
+    ['支援分類一覧', '医療5分類＋介護サービス35種類の全件件数', '#/categories'],
     ['ブックマーク', '気になる施設・窓口を保存（このブラウザ内）', '#/bookmarks'],
-    ['地域別支援情報', '47都道府県の支援資源', '#/regions'],
-    ['データソース', '公的情報源と利用条件', '#/sources'],
+    ['地域別支援情報', '47都道府県の医療・介護事業所数（全件集計）', '#/regions'],
+    ['データソース', '公的情報源・取得日・利用条件', '#/sources'],
     ['運用方針', 'AI安全ルールと無料運用', '#/about'],
   ];
   for (const [title, text, href] of cards) {
@@ -90,43 +129,124 @@ function renderHome(): void {
   }
   page.append(grid);
   root.replaceChildren(page);
-}
-
-function renderSearch(): void {
-  const page = el('section', '');
-  page.append(el('h1', '', '全国支援情報検索'), notice(),
-    el('p', '', '公的データの自動取得は利用条件確認後に段階実装します。診断、介護認定の判定、給付受給資格の確定は行いません。'));
-  const search = el('input', 'input');
-  search.placeholder = '支援分類・キーワードで検索';
-  search.setAttribute('aria-label', '支援分類・キーワードで検索');
-  const list = el('div', 'card-grid');
-  const draw = () => {
-    list.replaceChildren();
-    const q = search.value.trim();
-    for (const category of CATEGORIES.filter((c) => !q || c.includes(q))) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', category), el('p', '', '施設情報：未取得（公式ページで確認）'), el('p', 'meta', '空き状況・受け入れ可否は未確認。出典・更新日は公式情報で確認してください。'));
-      list.append(card);
+  try {
+    const meta = await loadMeta();
+    stats.replaceChildren();
+    const items: Array<[string, string]> = [
+      [fmt(meta.medicalTotal), '医療機関・薬局等（全件、2026年6月1日時点）'],
+      [fmt(meta.careTotal), '介護サービス事業所（全件、2026年6月末時点）'],
+      [fmt(meta.recordCount), '検索できる詳細一覧（都道府県・分類ごとに均等抽出）'],
+      ['40', '分類（医療5＋介護サービス35種類）'],
+    ];
+    for (const [value, label] of items) {
+      const card = el('article', 'card stat-card');
+      card.append(el('p', 'stat-value', value), el('p', 'stat-label', label));
+      stats.append(card);
     }
-    if (!list.children.length) list.append(el('p', '', '該当する支援分類がありません。'));
+    page.insertBefore(dataNote(meta), grid);
+  } catch {
+    stats.replaceChildren(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
+  }
+}
+
+function facilityCard(f: Facility): HTMLElement {
+  const [name, category, pref, address, extra, url, source] = f;
+  const card = el('article', 'card');
+  card.append(el('h3', '', name));
+  card.append(el('p', 'meta', `${category}／${pref}／${source === 0 ? '医療情報ネット（2026年6月1日時点）' : '介護サービス情報公表システム（2026年6月末時点）'}`));
+  card.append(el('p', '', address || '所在地：未確認'));
+  if (extra) card.append(el('p', '', extra));
+  card.append(el('p', 'meta', '空き状況・受け入れ可否：未確認（公式提供情報がないため掲載していません）'));
+  if (url) {
+    const link = el('a', 'button secondary', '施設の公式ページ');
+    link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+    card.append(link);
+  }
+  return card;
+}
+
+async function renderSearch(params: URLSearchParams): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '全国支援情報検索'), notice(), el('p', '', '実データを読み込んでいます…'));
+  root.replaceChildren(page);
+  let meta: Meta; let facilities: Facility[];
+  try {
+    meta = await loadMeta();
+    facilities = await loadFacilities();
+  } catch {
+    page.append(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
+    return;
+  }
+  page.replaceChildren(el('h1', '', '全国支援情報検索'), notice(), dataNote(meta));
+
+  const controls = el('div', 'filter-row');
+  const keyword = el('input', 'input');
+  keyword.placeholder = '施設名・住所・市区町村で検索';
+  keyword.setAttribute('aria-label', 'キーワード検索');
+  keyword.value = params.get('q') ?? '';
+  const prefSelect = el('select', 'input');
+  prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
+  const allPref = el('option', '', 'すべての都道府県'); allPref.value = ''; prefSelect.append(allPref);
+  for (const p of PREFECTURES) { const o = el('option', '', p); o.value = p; prefSelect.append(o); }
+  prefSelect.value = params.get('pref') ?? '';
+  const catSelect = el('select', 'input');
+  catSelect.setAttribute('aria-label', '分類で絞り込み');
+  const allCat = el('option', '', 'すべての分類'); allCat.value = ''; catSelect.append(allCat);
+  for (const c of meta.categories) { const o = el('option', '', `${c.name}（全件 ${fmt(c.count)}件）`); o.value = c.name; catSelect.append(o); }
+  catSelect.value = params.get('cat') ?? '';
+  const sourceSelect = el('select', 'input');
+  sourceSelect.setAttribute('aria-label', '医療・介護で絞り込み');
+  for (const [v, t] of [['', '医療・介護すべて'], ['0', '医療機関・薬局等'], ['1', '介護サービス事業所']] as const) {
+    const o = el('option', '', t); o.value = v; sourceSelect.append(o);
+  }
+  controls.append(keyword, prefSelect, catSelect, sourceSelect);
+
+  const count = el('p', 'meta');
+  const list = el('div', 'card-grid');
+  const more = el('button', 'button secondary', 'もっと見る');
+  more.type = 'button';
+  let shown = 60;
+  const draw = () => {
+    const q = keyword.value.trim();
+    const filtered = facilities.filter((f) =>
+      (!prefSelect.value || f[2] === prefSelect.value) &&
+      (!catSelect.value || f[1] === catSelect.value) &&
+      (!sourceSelect.value || String(f[6]) === sourceSelect.value) &&
+      (!q || f[0].includes(q) || f[3].includes(q) || f[1].includes(q)));
+    count.textContent = `抽出一覧 ${fmt(facilities.length)}件中 ${fmt(filtered.length)}件が該当（${fmt(Math.min(shown, filtered.length))}件を表示中）`;
+    list.replaceChildren(...filtered.slice(0, shown).map(facilityCard));
+    if (!filtered.length) list.append(el('p', '', '該当する施設がありません。抽出一覧は全件ではないため、見つからない場合は公式ページで確認してください。'));
+    more.style.display = filtered.length > shown ? '' : 'none';
   };
-  search.addEventListener('input', draw);
+  for (const c of [keyword, prefSelect, catSelect, sourceSelect]) {
+    c.addEventListener('input', () => { shown = 60; draw(); });
+  }
+  more.addEventListener('click', () => { shown += 60; draw(); });
   draw();
-  page.append(search, list, sourceCards());
+  page.append(controls, count, list, more, sourceCards());
   root.replaceChildren(page);
 }
 
-function renderCategories(): void {
+async function renderCategories(): Promise<void> {
   const page = el('section', '');
-  page.append(el('h1', '', '支援分類一覧'), notice());
-  const grid = el('div', 'card-grid');
-  for (const category of CATEGORIES) {
-    const card = el('article', 'card');
-    card.append(el('h3', '', category), el('p', '', '利用条件や支給決定は自治体等が判断します。AIが利用資格を確定しません。'));
-    grid.append(card);
-  }
-  page.append(grid);
+  page.append(el('h1', '', '支援分類一覧'), notice(), el('p', '', '実データを読み込んでいます…'));
   root.replaceChildren(page);
+  try {
+    const meta = await loadMeta();
+    page.replaceChildren(el('h1', '', '支援分類一覧'), notice(), dataNote(meta),
+      el('p', '', '件数は公式オープンデータ全件の集計です。分類を選ぶと抽出一覧を検索できます。利用条件や支給決定は自治体等が判断します。AIが利用資格を確定しません。'));
+    const grid = el('div', 'card-grid');
+    for (const c of meta.categories) {
+      const card = el('article', 'card');
+      const link = el('a', 'button secondary', 'この分類を検索');
+      link.href = `#/search?cat=${encodeURIComponent(c.name)}`;
+      card.append(el('h3', '', c.name), el('p', 'stat-value', fmt(c.count)), el('p', 'meta', c.source === 0 ? '医療情報ネット（2026年6月1日時点）全件' : '介護サービス情報公表システム（2026年6月末時点）全件'), link);
+      grid.append(card);
+    }
+    page.append(grid, el('p', 'meta', '障害福祉サービス、地域包括支援センター、子育て支援、生活支援窓口などは未取得です。利用条件を確認できる公式オープンデータが見つかり次第、段階的に追加します。'));
+  } catch {
+    page.append(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
+  }
 }
 
 function renderBookmarks(): void {
@@ -157,7 +277,7 @@ function renderBookmarks(): void {
   const form = el('form', 'form');
   const title = el('input', 'input'); title.required = true; title.placeholder = '施設・窓口の名称';
   const category = el('select', 'input');
-  for (const c of CATEGORIES) { const opt = el('option', '', c); opt.value = c; category.append(opt); }
+  for (const c of BOOKMARK_CATEGORIES) { const opt = el('option', '', c); opt.value = c; category.append(opt); }
   const note = el('input', 'input'); note.placeholder = 'メモ・公式URL';
   const add = el('button', 'button', '保存する'); add.type = 'submit';
   form.append(title, category, note, add);
@@ -172,33 +292,63 @@ function renderBookmarks(): void {
   root.replaceChildren(page);
 }
 
-function renderRegions(): void {
+async function renderRegions(): Promise<void> {
   const page = el('section', '');
-  page.append(el('h1', '', '地域別支援情報'), notice(),
-    el('p', '', '統計上の施設数と実際の受け入れ能力を混同しません。'));
-  const search = el('input', 'input');
-  search.placeholder = '都道府県名で検索';
-  search.setAttribute('aria-label', '都道府県名で検索');
-  const list = el('div', 'card-grid');
-  const draw = () => {
-    list.replaceChildren();
-    for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '医療・介護・福祉・相談窓口情報：未取得（公式ページで確認）'));
-      list.append(card);
-    }
-    if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
-  };
-  search.addEventListener('input', draw);
-  draw();
-  page.append(search, list);
+  page.append(el('h1', '', '地域別支援情報'), notice(), el('p', '', '実データを読み込んでいます…'));
   root.replaceChildren(page);
+  try {
+    const meta = await loadMeta();
+    page.replaceChildren(el('h1', '', '地域別支援情報'), notice(), dataNote(meta),
+      el('p', '', '都道府県別の件数は公式オープンデータ全件の集計です。統計上の施設数と実際の受け入れ能力を混同しないでください。空き状況・受け入れ可否は未確認です。'));
+    const search = el('input', 'input');
+    search.placeholder = '都道府県名で検索';
+    search.setAttribute('aria-label', '都道府県名で検索');
+    const wrap = el('div', 'table-wrap');
+    const draw = () => {
+      const q = search.value.trim();
+      const rows = meta.prefectures.filter((p) => !q || p.name.includes(q));
+      const table = el('table', 'data-table');
+      const head = el('tr', '');
+      for (const h of ['都道府県', '医療機関・薬局等', '病院', '診療所', '歯科診療所', '薬局', '介護事業所', '介護老人福祉施設', '介護老人保健施設', 'グループホーム', '検索']) {
+        head.append(el('th', '', h));
+      }
+      const thead = el('thead', ''); thead.append(head); table.append(thead);
+      const tbody = el('tbody', '');
+      for (const p of rows) {
+        const tr = el('tr', '');
+        tr.append(el('td', '', p.name));
+        for (const v of [p.medical, p.hospital, p.clinic, p.dental, p.pharmacy, p.care, p.tokuyo, p.roken, p.groupHome]) {
+          tr.append(el('td', 'num', fmt(v)));
+        }
+        const td = el('td', '');
+        const link = el('a', 'chip', '施設を見る');
+        link.href = `#/search?pref=${encodeURIComponent(p.name)}`;
+        td.append(link); tr.append(td);
+        tbody.append(tr);
+      }
+      if (!rows.length) {
+        const tr = el('tr', ''); const td = el('td', '', '該当する都道府県がありません。'); td.colSpan = 11; tr.append(td); tbody.append(tr);
+      }
+      table.append(tbody);
+      wrap.replaceChildren(table);
+    };
+    search.addEventListener('input', draw);
+    draw();
+    page.append(search, wrap);
+  } catch {
+    page.append(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
+  }
 }
 
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
-    el('p', '', '厚生労働省、医療情報ネット（ナビイ）、介護サービス情報公表システム、WAM NET、障害福祉サービス等情報公表システム、こども家庭庁、自治体、e-Stat、data.go.jpを優先して調査します。無断スクレイピングやアクセス制限の回避は行いません。'),
+    el('p', '', '利用条件を確認できる公式オープンデータだけを取り込んでいます。無断スクレイピングやアクセス制限の回避は行いません。利用条件が未確認のデータは取り込まず、公式リンクに留めます。'),
+    el('h2', '', '掲載データの出典・取得日・対象期間・利用条件'),
+    el('p', '', '1）医療機関・薬局等：出典「厚生労働省 医療情報ネットのオープンデータ」（2026年6月1日時点、2026年12月20日取得）。厚生労働省ホームページの利用規約（公共データ利用規約／CC BY 4.0互換）の条件の下、出典を表示して利用しています。本サイトは同データを加工して作成したもので、国が作成したものではありません。'),
+    el('p', '', '2）介護サービス事業所：出典「厚生労働省 介護サービスの情報公表システム オープンデータ」（2026年6月末時点・2026年7月9日出力、2026年12月20日取得）。介護サービス情報公表システムから抽出したデータであることを表示し、厚生労働省ホームページの利用規約の条件の下で、加工して利用しています。'),
+    el('p', '', '詳細一覧は全件ではなく、都道府県・分類ごとに住所順で均等に抽出した一部です。全件の件数は分類・地域別の集計表に掲載しています。施設の現在の営業状況・空き状況・受け入れ可否は未確認です。利用前に公式ページ・施設へ確認してください。'),
+    el('p', '', '未取得：障害福祉サービス、地域包括支援センター、児童相談所、子育て支援、生活困窮者支援、フードバンク、DV相談窓口などの一覧データは、利用条件を確認できる全国オープンデータをまだ取り込めていません。数値は捏造せず「未取得」と表示します。'),
     sourceCards());
   root.replaceChildren(page);
 }
@@ -208,19 +358,22 @@ function renderAbout(): void {
   page.append(el('h1', '', '運用方針'),
     el('p', 'lead', '開発・運用は完全無料です。有料API・従量課金・自動アップグレード・自動チャージ・クレジットカード登録が必要な構成は採用しません。無料運用を確認できない機能は実装しません。'),
     el('p', '', 'AIは病気の診断、治療方法の確定、薬の服用指示、介護認定の判定、給付受給資格の確定、施設の受け入れ保証を行いません。緊急時は119などの公的な緊急窓口への連絡を優先してください。'),
-    el('p', '', '個人の医療記録や介護記録を保存する機能は設けません。病歴・診断情報・検査結果・処方情報・保険証情報などは収集しません。'));
+    el('p', '', '個人の医療記録や介護記録を保存する機能は設けません。病歴・診断情報・検査結果・処方情報・保険証情報などは収集しません。'),
+    el('p', '', '掲載データは公式オープンデータの時点情報です。未確認・未取得の項目はそのまま表示し、数値を捏造しません。'));
   root.replaceChildren(page);
 }
 
 function route(): void {
-  const hash = location.hash;
-  if (hash.startsWith('#/search')) renderSearch();
-  else if (hash.startsWith('#/categories')) renderCategories();
-  else if (hash.startsWith('#/bookmarks')) renderBookmarks();
-  else if (hash.startsWith('#/regions')) renderRegions();
-  else if (hash.startsWith('#/sources')) renderSources();
-  else if (hash.startsWith('#/about')) renderAbout();
-  else renderHome();
+  const hash = location.hash || '#/';
+  const [path = '#/', query] = hash.split('?');
+  const params = new URLSearchParams(query ?? '');
+  if (path.startsWith('#/search')) void renderSearch(params);
+  else if (path.startsWith('#/categories')) void renderCategories();
+  else if (path.startsWith('#/bookmarks')) renderBookmarks();
+  else if (path.startsWith('#/regions')) void renderRegions();
+  else if (path.startsWith('#/sources')) renderSources();
+  else if (path.startsWith('#/about')) renderAbout();
+  else void renderHome();
   window.scrollTo(0, 0);
 }
 

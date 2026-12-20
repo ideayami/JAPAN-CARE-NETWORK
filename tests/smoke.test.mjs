@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 test('未確認と未取得の表示がある', () => {
   assert.match(main, /未確認/);
@@ -12,4 +12,21 @@ test('公的情報源リンクがある', () => {
 });
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
+});
+test('実データ（metaと施設一覧）が組み込まれている', () => {
+  const meta = JSON.parse(readFileSync(new URL('../public/data/meta.json', import.meta.url), 'utf8'));
+  assert.ok(meta.medicalTotal > 200000);
+  assert.ok(meta.careTotal > 200000);
+  assert.ok(meta.recordCount >= 10000);
+  assert.equal(meta.prefectures.length, 47);
+  assert.equal(meta.categories.length, 40);
+  let total = 0;
+  for (let i = 0; i < meta.chunks; i++) {
+    const path = new URL(`../public/data/facilities-${i}.json`, import.meta.url);
+    assert.ok(existsSync(path));
+    total += JSON.parse(readFileSync(path, 'utf8')).length;
+  }
+  assert.equal(total, meta.recordCount);
+  assert.match(main, /data\/meta\.json/);
+  assert.match(main, /介護サービス情報公表システムから抽出したデータ/);
 });
