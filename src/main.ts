@@ -91,6 +91,7 @@ app.innerHTML = `
       <a class="site-logo" href="#/">JAPAN CARE NETWORK</a>
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#/">トップ</a>
+        <a href="#/guide">困りごとガイド</a>
         <a href="#/search">支援情報検索</a>
         <a href="#/categories">支援分類</a>
         <a href="#/bookmarks">ブックマーク</a>
@@ -145,6 +146,7 @@ async function renderHome(): Promise<void> {
   page.append(stats);
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
+    ['困りごとガイド', '介護・通院・子育て・生活困窮など、状況を選ぶと相談先と探し方を案内', '#/guide'],
     ['支援情報検索', '病院・診療所・薬局・介護事業所をキーワード・都道府県・分類で検索', '#/search'],
     ['支援分類一覧', '医療5分類＋介護サービス35種類の全件件数', '#/categories'],
     ['ブックマーク', '気になる施設・窓口を保存（このブラウザ内）', '#/bookmarks'],
@@ -182,6 +184,10 @@ async function renderHome(): Promise<void> {
   }
 }
 
+const BOOKMARK_KEY = 'japan-care-network:bookmarks';
+function isBookmarked(title: string, note: string): boolean {
+  return loadBookmarks().some((b) => b.title === title && b.note === note);
+}
 function facilityCard(f: Facility): HTMLElement {
   const [name, category, pref, address, extra, url, source] = f;
   const card = el('article', 'card');
@@ -190,12 +196,120 @@ function facilityCard(f: Facility): HTMLElement {
   card.append(el('p', '', address || '所在地：未確認'));
   if (extra) card.append(el('p', '', extra));
   card.append(el('p', 'meta', '空き状況・受け入れ可否：未確認（公式提供情報がないため掲載していません）'));
+  const actions = el('div', 'row');
   if (url) {
     const link = el('a', 'button secondary', '施設の公式ページ');
     link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(link);
+    actions.append(link);
   }
+  const note = [address, url].filter(Boolean).join(' ');
+  const save = el('button', 'button secondary', isBookmarked(name, note) ? 'ブックマーク済み' : 'ブックマーク');
+  save.type = 'button';
+  save.setAttribute('aria-label', `${name}をブックマーク`);
+  save.addEventListener('click', () => {
+    const items = loadBookmarks();
+    if (items.some((b) => b.title === name && b.note === note)) {
+      localStorage.setItem(BOOKMARK_KEY, JSON.stringify(items.filter((b) => !(b.title === name && b.note === note))));
+      save.textContent = 'ブックマーク';
+    } else {
+      items.unshift({ title: name, category, note });
+      localStorage.setItem(BOOKMARK_KEY, JSON.stringify(items));
+      save.textContent = 'ブックマーク済み';
+    }
+  });
+  actions.append(save);
+  card.append(actions);
   return card;
+}
+
+// キーワード検索の正規化：全角半角・大文字小文字・カタカナひらがなの違いを吸収する
+function normalizeText(s: string): string {
+  return s.normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+}
+
+// 困りごとガイド：公式情報で確認した相談先・探し方の案内（診断・資格判定はしない）
+interface GuideEntry { id: string; title: string; lead: string; steps: string[]; links: Array<[string, string, boolean]>; caution: string }
+const GUIDES: GuideEntry[] = [
+  {
+    id: 'kaigo', title: '親や家族の介護で困っている',
+    lead: '介護の相談は、まずお住まいの市区町村の窓口と地域包括支援センターが入口です。介護保険サービスの利用には市区町村への申請と要介護認定が必要です（判定は自治体が行います）。',
+    steps: ['市区町村の介護保険担当窓口、または住所地を担当する地域包括支援センターに相談する', 'ケアプランの作成を担う居宅介護支援（ケアマネジャー）の事業所を探す', '訪問介護・通所介護など、必要なサービスの事業所を都道府県・市区町村で絞って比べる', '空き状況・受け入れ可否は本サイトでは未確認のため、事業所へ直接確認する'],
+    links: [['居宅介護支援を検索', '#/search?cat=' + encodeURIComponent('居宅介護支援'), false], ['訪問介護を検索', '#/search?cat=' + encodeURIComponent('訪問介護'), false], ['通所介護を検索', '#/search?cat=' + encodeURIComponent('通所介護'), false], ['厚生労働省「地域包括ケアシステム」', 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/hukushi_kaigo/kaigo_koureisha/chiiki-houkatsu/', true]],
+    caution: '要介護認定の結果やサービスの利用可否を本サイトが判定・保証することはありません。',
+  },
+  {
+    id: 'iryo', title: '病院・診療所・薬局を探したい',
+    lead: '医療機関・薬局等は厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）の抽出一覧で探せます。診療科目・診療時間などの詳細は各施設の公式ページで確認してください。',
+    steps: ['都道府県と分類（病院・診療所・歯科診療所・薬局）で絞り込む', '市区町村名や施設名をキーワードに入れる（スペース区切りで複数条件）', '候補をブックマークして比べ、公式ページ・電話で受診方法を確認する'],
+    links: [['病院を検索', '#/search?cat=' + encodeURIComponent('病院'), false], ['診療所を検索', '#/search?cat=' + encodeURIComponent('診療所'), false], ['薬局を検索', '#/search?cat=' + encodeURIComponent('薬局'), false], ['厚生労働省「医療情報ネットのオープンデータ」', 'https://www.mhlw.go.jp/stf/seisakunitsuite/bunya/kenkou_iryou/iryou/newpage_43373.html', true]],
+    caution: '病気の診断や治療方法の確定は行いません。急な体調悪化や命の危険がある場合は119番を優先してください。',
+  },
+  {
+    id: 'shogai', title: '障害福祉サービスを使いたい',
+    lead: '障害者総合支援法に基づくサービス（居宅介護・生活介護・就労継続支援・共同生活援助など）は、市区町村への申請と支給決定が前提です。全国の事業所はWAM NETの障害福祉サービス事業所検索で探せます。',
+    steps: ['お住まいの市区町村の障害福祉担当窓口に相談する', 'WAM NETで名称・所在地・サービス提供地域から事業所を探す', '利用の可否・空き状況は事業所と自治体に確認する'],
+    links: [['WAM NET 障害福祉サービス事業所検索', 'https://www.wam.go.jp/sfkohyoout/', true], ['支援分類と窓口ガイド', '#/categories', false]],
+    caution: '支給決定や利用資格を本サイトが確定することはありません。',
+  },
+  {
+    id: 'kodomo', title: '子育て・こどものことで相談したい',
+    lead: '児童相談所はこどもの健やかな成長について専門的に相談できる機関です。虐待かもと思ったときは児童相談所虐待対応ダイヤル「189」（通話料無料）で近くの児童相談所につながります。一般的な子育て相談は0120-189-783（通話料無料）です。',
+    steps: ['緊急性がある場合は189へ電話する', 'お住まいの地域の児童相談所・支所を実データページで探す', '子育て支援の窓口は市区町村の担当課にも相談できる'],
+    links: [['児童相談所一覧（実データ）', '#/data', false], ['こども家庭庁「児童相談所虐待対応ダイヤル189について」', 'https://www.cfa.go.jp/policies/jidougyakutai/gyakutai-taiou-dial', true]],
+    caution: 'こどもの安全に今すぐ危険がある場合は110番・119番を優先してください。',
+  },
+  {
+    id: 'seikatsu', title: '生活費・仕事・住まいで困っている',
+    lead: '生活困窮者自立支援制度では、仕事・住まい・家計などの相談を受け、支援プランを作って支援します。相談窓口（自立相談支援機関）はお住まいの都道府県・市町村に設けられ、相談は無料で秘密は守られます。家族など周りからの相談も受け付けます。',
+    steps: ['お住まいの自治体の自立相談支援機関に相談する', '食料支援が必要な場合はフードバンク活動団体を探し、各団体へ直接問い合わせる', '利用可否・在庫は本サイトでは未確認のため、団体へ確認する'],
+    links: [['フードバンク一覧（実データ）', '#/data', false], ['政府広報オンライン「暮らしにお困りのかたのための相談窓口」', 'https://www.gov-online.go.jp/useful/article/201504/2.html', true]],
+    caution: '給付の受給資格や支援の可否を本サイトが確定・保証することはありません。',
+  },
+  {
+    id: 'dv', title: 'DV・暴力のことで相談したい',
+    lead: 'DV相談ナビ「#8008（はれれば）」は全国共通の電話番号で、最寄りの配偶者暴力相談支援センターに自動転送されます（通話料は発信者負担、相談は各機関の受付時間内）。DV相談プラスは24時間受付の電話相談0120-279-889（通話料無料）です。',
+    steps: ['命の危険を感じたら110番へ', '相談は#8008、または24時間受付の0120-279-889へ', '安全な場所・安全な端末から相談する'],
+    links: [['内閣府男女共同参画局等の相談先一覧（警察庁）', 'https://www.npa.go.jp/hanzaihigai/whitepaper/2025/zenbun/siryo/siryo-9.html', true], ['支援分類と窓口ガイド', '#/categories', false]],
+    caution: '本サイトは相談内容を保存しません。ブックマークにも個人を特定できる情報を登録しないでください。',
+  },
+];
+
+function renderGuide(params: URLSearchParams): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '困りごとガイド'), notice(),
+    el('p', 'notice card', '緊急時：命の危険・急な体調悪化は119番、事件・暴力は110番、こどもの虐待かもと思ったら189（通話料無料）を優先してください。'),
+    el('p', '', '状況を選ぶと、公式情報で確認した相談先と探し方の手順を案内します。これは情報案内であり、診断・介護認定の判定・給付受給資格の確定・受け入れ保証は行いません。相談先の確認日：2026年12月20日／確認状態：公式情報で確認。'));
+  const chips = el('div', 'row');
+  for (const g of GUIDES) {
+    const a = el('a', 'chip', g.title);
+    a.href = `#/guide?topic=${encodeURIComponent(g.id)}`;
+    chips.append(a);
+  }
+  page.append(chips);
+  const selected = GUIDES.find((g) => g.id === params.get('topic'));
+  const shown = selected ? [selected] : GUIDES;
+  for (const g of shown) {
+    const card = el('article', 'card guide-card');
+    card.append(el('h2', '', g.title), el('p', '', g.lead));
+    const ol = el('ol', 'guide-steps');
+    for (const s of g.steps) ol.append(el('li', '', s));
+    card.append(ol);
+    const actions = el('div', 'row');
+    for (const [label, href, external] of g.links) {
+      const a = el('a', 'button secondary', label);
+      a.href = href;
+      if (external) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+      actions.append(a);
+    }
+    card.append(actions, el('p', 'meta', g.caution));
+    page.append(card);
+  }
+  if (selected) {
+    const all = el('a', 'chip', 'すべての困りごとを見る');
+    all.href = '#/guide';
+    page.append(all);
+  }
+  root.replaceChildren(page);
 }
 
 async function renderSearch(params: URLSearchParams): Promise<void> {
@@ -214,7 +328,7 @@ async function renderSearch(params: URLSearchParams): Promise<void> {
 
   const controls = el('div', 'filter-row');
   const keyword = el('input', 'input');
-  keyword.placeholder = '施設名・住所・市区町村で検索';
+  keyword.placeholder = '施設名・住所・市区町村で検索（スペース区切りで複数条件）';
   keyword.setAttribute('aria-label', 'キーワード検索');
   keyword.value = params.get('q') ?? '';
   const prefSelect = el('select', 'input');
@@ -232,31 +346,81 @@ async function renderSearch(params: URLSearchParams): Promise<void> {
   for (const [v, t] of [['', '医療・介護すべて'], ['0', '医療機関・薬局等'], ['1', '介護サービス事業所']] as const) {
     const o = el('option', '', t); o.value = v; sourceSelect.append(o);
   }
-  controls.append(keyword, prefSelect, catSelect, sourceSelect);
+  sourceSelect.value = params.get('src') ?? '';
+  const sortSelect = el('select', 'input');
+  sortSelect.setAttribute('aria-label', '並び順');
+  for (const [v, t] of [['', '並び順：抽出順'], ['name', '並び順：施設名順'], ['pref', '並び順：都道府県・施設名順'], ['cat', '並び順：分類・施設名順']] as const) {
+    const o = el('option', '', t); o.value = v; sortSelect.append(o);
+  }
+  sortSelect.value = params.get('sort') ?? '';
+  controls.append(keyword, prefSelect, catSelect, sourceSelect, sortSelect);
 
   const count = el('p', 'meta');
   const list = el('div', 'card-grid');
   const more = el('button', 'button secondary', 'もっと見る');
   more.type = 'button';
+  const clear = el('button', 'button secondary', '条件をクリア');
+  clear.type = 'button';
+  const csvButton = el('button', 'button secondary', '検索結果をCSVで保存');
+  csvButton.type = 'button';
+  const toolbar = el('div', 'row');
+  toolbar.append(clear, csvButton);
   let shown = 60;
+  let currentFiltered: Facility[] = [];
   const draw = () => {
-    const q = keyword.value.trim();
-    const filtered = facilities.filter((f) =>
-      (!prefSelect.value || f[2] === prefSelect.value) &&
-      (!catSelect.value || f[1] === catSelect.value) &&
-      (!sourceSelect.value || String(f[6]) === sourceSelect.value) &&
-      (!q || f[0].includes(q) || f[3].includes(q) || f[1].includes(q)));
+    const terms = normalizeText(keyword.value).split(/[\s　]+/).filter(Boolean);
+    const filtered = facilities.filter((f) => {
+      if (prefSelect.value && f[2] !== prefSelect.value) return false;
+      if (catSelect.value && f[1] !== catSelect.value) return false;
+      if (sourceSelect.value && String(f[6]) !== sourceSelect.value) return false;
+      if (!terms.length) return true;
+      const haystack = normalizeText(`${f[0]} ${f[1]} ${f[2]} ${f[3]} ${f[4]}`);
+      return terms.every((t) => haystack.includes(t));
+    });
+    if (sortSelect.value === 'name') filtered.sort((a, b) => a[0].localeCompare(b[0], 'ja'));
+    else if (sortSelect.value === 'pref') filtered.sort((a, b) => a[2].localeCompare(b[2], 'ja') || a[0].localeCompare(b[0], 'ja'));
+    else if (sortSelect.value === 'cat') filtered.sort((a, b) => a[1].localeCompare(b[1], 'ja') || a[0].localeCompare(b[0], 'ja'));
+    currentFiltered = filtered;
+    // 検索条件をURLに残し、共有・再読み込みで同じ結果を開けるようにする
+    const next = new URLSearchParams();
+    if (keyword.value.trim()) next.set('q', keyword.value.trim());
+    if (prefSelect.value) next.set('pref', prefSelect.value);
+    if (catSelect.value) next.set('cat', catSelect.value);
+    if (sourceSelect.value) next.set('src', sourceSelect.value);
+    if (sortSelect.value) next.set('sort', sortSelect.value);
+    const query = next.toString();
+    history.replaceState(null, '', query ? `#/search?${query}` : '#/search');
     count.textContent = `抽出一覧 ${fmt(facilities.length)}件中 ${fmt(filtered.length)}件が該当（${fmt(Math.min(shown, filtered.length))}件を表示中）`;
     list.replaceChildren(...filtered.slice(0, shown).map(facilityCard));
     if (!filtered.length) list.append(el('p', '', '該当する施設がありません。抽出一覧は全件ではないため、見つからない場合は公式ページで確認してください。'));
     more.style.display = filtered.length > shown ? '' : 'none';
+    csvButton.disabled = !filtered.length;
   };
-  for (const c of [keyword, prefSelect, catSelect, sourceSelect]) {
+  for (const c of [keyword, prefSelect, catSelect, sourceSelect, sortSelect]) {
     c.addEventListener('input', () => { shown = 60; draw(); });
   }
   more.addEventListener('click', () => { shown += 60; draw(); });
+  clear.addEventListener('click', () => {
+    keyword.value = ''; prefSelect.value = ''; catSelect.value = ''; sourceSelect.value = ''; sortSelect.value = '';
+    shown = 60; draw();
+  });
+  csvButton.addEventListener('click', () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [['施設名', '分類', '都道府県', '住所', '補足', '公式URL', '出典', '空き状況・受け入れ可否'].join(',')];
+    for (const f of currentFiltered) {
+      lines.push([f[0], f[1], f[2], f[3], f[4], f[5],
+        f[6] === 0 ? '厚生労働省 医療情報ネットのオープンデータ（2026年6月1日時点）' : '厚生労働省 介護サービス情報公表システムから抽出したデータ（2026年6月末時点）',
+        '未確認（公式提供情報がないため掲載していません）'].map(esc).join(','));
+    }
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'japan-care-network-search.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   draw();
-  page.append(controls, count, list, more, sourceCards());
+  page.append(controls, toolbar, count, list, more, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -400,9 +564,41 @@ async function renderData(): Promise<void> {
     const prefSelect = el('select', 'input'); prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
     for (const p of PREFECTURES) { const o = el('option', '', p); o.value = p; prefSelect.append(o); }
     controls.append(indSelect, prefSelect);
+    const summary = el('div', 'card-grid');
+    const chart = el('div', 'card chart-card');
     const wrap = el('div', 'table-wrap');
     const drawStats = () => {
       const sel = rows.filter((r) => r[1] === indSelect.value && r[0] === prefSelect.value).sort((a, b) => a[2] - b[2]);
+      summary.replaceChildren();
+      chart.replaceChildren();
+      if (sel.length) {
+        const first = sel[0]!; const latest = sel[sel.length - 1]!;
+        const prev = sel.length > 1 ? sel[sel.length - 2]! : null;
+        const diff = (v: number) => `${v > 0 ? '+' : ''}${fmt(v)}`;
+        const cards: Array<[string, string]> = [
+          [`${fmt(latest[3])}${latest[4]}`, `${latest[0]}・${latest[1]}（最新 ${latest[2]}年）`],
+          [prev ? `${diff(latest[3] - prev[3])}${latest[4]}` : 'データなし', prev ? `前回公表値（${prev[2]}年）との差` : '前回公表値との差'],
+          [`${diff(latest[3] - first[3])}${latest[4]}`, `${first[2]}年から${latest[2]}年までの変化`],
+        ];
+        for (const [value, label] of cards) {
+          const card = el('article', 'card stat-card');
+          card.append(el('p', 'stat-value', value), el('p', 'stat-label', label));
+          summary.append(card);
+        }
+        chart.append(el('h3', '', `${latest[0]} ${latest[1]}の推移（${first[2]}〜${latest[2]}年）`));
+        const max = Math.max(...sel.map((r) => r[3]), 1);
+        for (const r of sel) {
+          const row = el('div', 'chart-row');
+          const barWrap = el('div', 'chart-bar-wrap');
+          const bar = el('div', 'chart-bar');
+          bar.style.width = `${Math.max(1, Math.round((r[3] / max) * 100))}%`;
+          bar.title = `${r[2]}年：${fmt(r[3])}${r[4]}`;
+          barWrap.append(bar);
+          row.append(el('span', 'chart-year', `${r[2]}年`), barWrap, el('span', 'chart-value', `${fmt(r[3])}${r[4]}`));
+          chart.append(row);
+        }
+        chart.append(el('p', 'meta', '公表値がある年だけを表示しています。値がない年は0とは扱いません。'));
+      }
       const table = el('table', 'data-table');
       const head = el('tr', ''); for (const h of ['都道府県', '指標', '年', '値', '単位']) head.append(el('th', '', h));
       const thead = el('thead', ''); thead.append(head); table.append(thead);
@@ -412,7 +608,7 @@ async function renderData(): Promise<void> {
       table.append(tbody); wrap.replaceChildren(table);
     };
     indSelect.addEventListener('input', drawStats); prefSelect.addEventListener('input', drawStats); drawStats();
-    page.append(controls, wrap);
+    page.append(controls, summary, chart, wrap);
 
     const listSection = (title: string, meta: { source: string; note: string; total: number }, items: string[][], card: (r: string[]) => HTMLElement) => {
       const sec = el('section', '');
@@ -486,7 +682,8 @@ function route(): void {
   const hash = location.hash || '#/';
   const [path = '#/', query] = hash.split('?');
   const params = new URLSearchParams(query ?? '');
-  if (path.startsWith('#/search')) void renderSearch(params);
+  if (path.startsWith('#/guide')) renderGuide(params);
+  else if (path.startsWith('#/search')) void renderSearch(params);
   else if (path.startsWith('#/categories')) void renderCategories();
   else if (path.startsWith('#/bookmarks')) renderBookmarks();
   else if (path.startsWith('#/regions')) void renderRegions();
