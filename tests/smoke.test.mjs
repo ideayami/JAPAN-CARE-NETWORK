@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-test('未確認と未取得の表示がある', () => {
-  assert.match(main, /未確認/);
-  assert.match(main, /未取得/);
+test('空き状況の未確認表示と公式確認済みガイドがある', () => {
+  assert.match(main, /空き状況・受け入れ可否は公式提供情報がないため未確認/);
+  assert.match(main, /確認状態：公式情報で確認/);
+  assert.doesNotMatch(main, /未取得/);
 });
 test('公的情報源リンクがある', () => {
   assert.match(main, /mhlw\.go\.jp/);
