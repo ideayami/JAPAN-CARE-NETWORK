@@ -11,6 +11,9 @@ const SOURCES = [
   { name: '厚生労働省「介護サービスの情報公表システム オープンデータ」', url: 'https://www.mhlw.go.jp/stf/kaigo-kouhyou_opendata.html', note: '介護サービス事業所35種類（2026年6月末時点、2026年7月9日出力）', status: '取得済み・集計と抽出一覧を掲載（2026年12月20日取得）。介護サービス情報公表システムから抽出したデータを加工して作成' },
   { name: 'こども家庭庁', url: 'https://www.cfa.go.jp/', note: '子ども・家庭支援情報', status: '公式情報で確認（2026年12月20日確認）。児童相談所一覧・虐待対応ダイヤル189等の公式案内へリンク。一覧データの取り込みは利用条件確認後' },
   { name: 'WAM NET（独立行政法人福祉医療機構）', url: 'https://www.wam.go.jp/sfkohyoout/', note: '障害福祉サービス事業所検索（全国の事業所を名称・所在地・サービス提供地域等で検索可能）', status: '公式情報で確認（2026年12月20日確認）。事業所検索は公式システムへリンク' },
+  { name: '総務省統計局「統計ダッシュボード」', url: 'https://dashboard.e-stat.go.jp/', note: '医師数・看護師数・病院数・病床数・生活保護・出生数等12指標の都道府県別年次値（2005年以降）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）' },
+  { name: '農林水産省「フードバンクオープンリスト」', url: 'https://www.maff.go.jp/j/syouan/access/index.html', note: 'フードバンク活動団体351件（令和8年11月時点）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示' },
+  { name: 'こども家庭庁「全国児童相談所一覧」', url: 'https://www.cfa.go.jp/policies/jidougyakutai/jisou-ichiran/', note: '児童相談所・支所等262件（令和8年4月1日現在）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示' },
   { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '人口・高齢化・地域統計', status: '公式情報で確認（2026年12月20日確認）。政府統計の総合窓口へリンク' },
 ];
 
@@ -92,6 +95,7 @@ app.innerHTML = `
         <a href="#/categories">支援分類</a>
         <a href="#/bookmarks">ブックマーク</a>
         <a href="#/regions">地域別</a>
+        <a href="#/data">実データ</a>
         <a href="#/sources">データソース</a>
         <a href="#/about">運用方針</a>
       </nav>
@@ -100,7 +104,7 @@ app.innerHTML = `
   <main id="page-root" class="site-main"></main>
   <footer class="site-footer">
     <p>JAPAN CARE NETWORK — 全国医療・介護・福祉・生活支援ネットワーク</p>
-    <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。</p>
+    <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。統計は総務省統計局「統計ダッシュボード」、フードバンクは農林水産省、児童相談所はこども家庭庁の公表データを加工して作成（いずれも2026年12月20日取得）。</p>
     <p>開発・運用は完全無料です。緊急時は119などの公的な緊急窓口を優先してください。</p>
   </footer>`;
 const rootElement = app.querySelector<HTMLElement>('#page-root');
@@ -145,6 +149,7 @@ async function renderHome(): Promise<void> {
     ['支援分類一覧', '医療5分類＋介護サービス35種類の全件件数', '#/categories'],
     ['ブックマーク', '気になる施設・窓口を保存（このブラウザ内）', '#/bookmarks'],
     ['地域別支援情報', '47都道府県の医療・介護事業所数（全件集計）', '#/regions'],
+    ['実データ', '医療・福祉統計12指標、フードバンク351件、児童相談所262件', '#/data'],
     ['データソース', '公的情報源・取得日・利用条件', '#/sources'],
     ['運用方針', 'AI安全ルールと無料運用', '#/about'],
   ];
@@ -368,6 +373,89 @@ async function renderRegions(): Promise<void> {
   }
 }
 
+interface StatsMeta { source: string; license: string; retrievedAt: string; note: string; indicators: Array<{ indicator: string; code: string; unit: string; years: number[] }>; parts: string[]; total: number }
+type StatRow = [string, string, number, number, string];
+interface SupportData { retrievedAt: string; foodbank: { source: string; note: string; total: number; rows: string[][] }; jisou: { source: string; note: string; total: number; rows: string[][] } }
+
+async function renderData(): Promise<void> {
+  const page = el('section', '');
+  page.append(el('h1', '', '実データ（医療・福祉統計／フードバンク／児童相談所）'), notice(), el('p', '', '実データを読み込んでいます…'));
+  root.replaceChildren(page);
+  try {
+    const [statsMeta, support] = await Promise.all([
+      fetch('data/statistics.json').then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<StatsMeta>; }),
+      fetch('data/support.json').then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<SupportData>; }),
+    ]);
+    const parts = await Promise.all(statsMeta.parts.map(async (p) => {
+      const r = await fetch(`data/${p}`); if (!r.ok) throw new Error();
+      return ((await r.json()) as { rows: StatRow[] }).rows;
+    }));
+    const rows = parts.flat();
+    page.replaceChildren(el('h1', '', '実データ（医療・福祉統計／フードバンク／児童相談所）'), notice(),
+      el('p', 'meta', `出典：${statsMeta.source}（${statsMeta.license}、${statsMeta.retrievedAt}取得）。${statsMeta.note}`),
+      el('p', '', `医療・福祉統計 ${statsMeta.indicators.length}指標・${fmt(statsMeta.total)}件（都道府県別・年次値）。指標と都道府県を選ぶと推移を表示します。統計上の数値であり、施設の空き状況・受け入れ可否を示すものではありません。`));
+    const controls = el('div', 'filter-row');
+    const indSelect = el('select', 'input'); indSelect.setAttribute('aria-label', '指標で絞り込み');
+    for (const i of statsMeta.indicators) { const o = el('option', '', `${i.indicator}（${i.unit}、${i.years[0]}〜${i.years[1]}年）`); o.value = i.indicator; indSelect.append(o); }
+    const prefSelect = el('select', 'input'); prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
+    for (const p of PREFECTURES) { const o = el('option', '', p); o.value = p; prefSelect.append(o); }
+    controls.append(indSelect, prefSelect);
+    const wrap = el('div', 'table-wrap');
+    const drawStats = () => {
+      const sel = rows.filter((r) => r[1] === indSelect.value && r[0] === prefSelect.value).sort((a, b) => a[2] - b[2]);
+      const table = el('table', 'data-table');
+      const head = el('tr', ''); for (const h of ['都道府県', '指標', '年', '値', '単位']) head.append(el('th', '', h));
+      const thead = el('thead', ''); thead.append(head); table.append(thead);
+      const tbody = el('tbody', '');
+      for (const r of sel) { const tr = el('tr', ''); tr.append(el('td', '', r[0]), el('td', '', r[1]), el('td', 'num', String(r[2])), el('td', 'num', fmt(r[3])), el('td', '', r[4])); tbody.append(tr); }
+      if (!sel.length) { const tr = el('tr', ''); const td = el('td', '', 'この組み合わせの公表値はありません（データなし）。'); td.colSpan = 5; tr.append(td); tbody.append(tr); }
+      table.append(tbody); wrap.replaceChildren(table);
+    };
+    indSelect.addEventListener('input', drawStats); prefSelect.addEventListener('input', drawStats); drawStats();
+    page.append(controls, wrap);
+
+    const listSection = (title: string, meta: { source: string; note: string; total: number }, items: string[][], card: (r: string[]) => HTMLElement) => {
+      const sec = el('section', '');
+      sec.append(el('h2', '', `${title}（${fmt(meta.total)}件）`),
+        el('p', 'meta', `出典：${meta.source}／取得日：${support.retrievedAt}／利用条件：公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示`),
+        el('p', '', meta.note));
+      const search = el('input', 'input'); search.placeholder = '名称・住所・都道府県で検索'; search.setAttribute('aria-label', `${title}を検索`);
+      const count = el('p', 'meta'); const grid = el('div', 'card-grid');
+      const more = el('button', 'button secondary', 'もっと見る'); more.type = 'button';
+      let shown = 60;
+      const draw = () => {
+        const q = search.value.trim();
+        const filtered = items.filter((r) => !q || r.join(' ').includes(q));
+        count.textContent = `${fmt(filtered.length)}件が該当（${fmt(Math.min(shown, filtered.length))}件を表示中）`;
+        grid.replaceChildren(...filtered.slice(0, shown).map(card));
+        if (!filtered.length) grid.append(el('p', '', '該当する項目がありません。'));
+        more.style.display = filtered.length > shown ? '' : 'none';
+      };
+      search.addEventListener('input', () => { shown = 60; draw(); });
+      more.addEventListener('click', () => { shown += 60; draw(); });
+      draw(); sec.append(search, count, grid, more);
+      return sec;
+    };
+    page.append(listSection('フードバンク活動団体', support.foodbank, support.foodbank.rows, (r) => {
+      const c = el('article', 'card');
+      c.append(el('h3', '', r[0]), el('p', 'meta', `フードバンク／${r[1] || '都道府県は所在地の原文で確認'}`),
+        el('p', '', r[2] || '所在地：データなし'));
+      if (r[3]) c.append(el('p', '', `電話：${r[3]}`));
+      c.append(el('p', 'meta', `食品取扱量（令和6年度）：${r[5] ? `${r[5]}トン` : '未掲載'}／冷蔵・冷凍設備：${r[6] || '未掲載'}／利用可否・在庫：未確認（公式提供情報がないため掲載していません）`));
+      if (r[4]) { const a = el('a', 'button secondary', '団体の公式ページ'); a.href = r[4]; a.target = '_blank'; a.rel = 'noopener noreferrer'; c.append(a); }
+      return c;
+    }));
+    page.append(listSection('児童相談所・支所等', support.jisou, support.jisou.rows, (r) => {
+      const c = el('article', 'card');
+      c.append(el('h3', '', r[0]), el('p', 'meta', `児童相談所／${r[1]}／${r[4]}`), el('p', '', r[2]));
+      if (r[3]) c.append(el('p', '', `電話：${r[3]}`));
+      return c;
+    }));
+  } catch {
+    page.append(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
+  }
+}
+
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
@@ -376,6 +464,9 @@ function renderSources(): void {
     el('p', '', '1）医療機関・薬局等：出典「厚生労働省 医療情報ネットのオープンデータ」（2026年6月1日時点、2026年12月20日取得）。厚生労働省ホームページの利用規約（公共データ利用規約／CC BY 4.0互換）の条件の下、出典を表示して利用しています。本サイトは同データを加工して作成したもので、国が作成したものではありません。'),
     el('p', '', '2）介護サービス事業所：出典「厚生労働省 介護サービスの情報公表システム オープンデータ」（2026年6月末時点・2026年7月9日出力、2026年12月20日取得）。介護サービス情報公表システムから抽出したデータであることを表示し、厚生労働省ホームページの利用規約の条件の下で、加工して利用しています。'),
     el('p', '', '詳細一覧は全件ではなく、都道府県・分類ごとに住所順で均等に抽出した一部です。全件の件数は分類・地域別の集計表に掲載しています。施設の現在の営業状況・空き状況・受け入れ可否は未確認です。利用前に公式ページ・施設へ確認してください。'),
+    el('p', '', '3）医療・福祉統計：出典「総務省統計局 統計ダッシュボード」（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）の条件の下、出典を表示して利用しています。統計ダッシュボードを加工して作成したもので、サービスの内容は総務省統計局によって保証されたものではありません。'),
+    el('p', '', '4）フードバンク：出典「農林水産省 フードバンクオープンリスト」（令和8年11月時点、2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示して利用しています。利用可否・在庫は公式提供情報がないため掲載していません。'),
+    el('p', '', '5）児童相談所：出典「こども家庭庁 全国児童相談所一覧」（令和8年4月1日現在、2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示して利用しています。'),
     el('p', '', '障害福祉サービス・地域包括支援センター・児童相談所・生活困窮者支援・DV相談窓口・フードバンクについては、公式ページで確認した案内を支援分類ページの「その他の支援窓口ガイド」に掲載しています（確認日：2026年12月20日、確認状態：公式情報で確認）。事業所・窓口の一覧データそのものは各公式システムで確認してください。'),
     sourceCards());
   root.replaceChildren(page);
@@ -399,6 +490,7 @@ function route(): void {
   else if (path.startsWith('#/categories')) void renderCategories();
   else if (path.startsWith('#/bookmarks')) renderBookmarks();
   else if (path.startsWith('#/regions')) void renderRegions();
+  else if (path.startsWith('#/data')) void renderData();
   else if (path.startsWith('#/sources')) renderSources();
   else if (path.startsWith('#/about')) renderAbout();
   else void renderHome();

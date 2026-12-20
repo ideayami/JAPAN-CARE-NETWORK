@@ -31,3 +31,17 @@ test('実データ（metaと施設一覧）が組み込まれている', () => {
   assert.match(main, /data\/meta\.json/);
   assert.match(main, /介護サービス情報公表システムから抽出したデータ/);
 });
+test('追加実データ（統計・フードバンク・児童相談所）が組み込まれている', () => {
+  const stats = JSON.parse(readFileSync(new URL('../public/data/statistics.json', import.meta.url), 'utf8'));
+  assert.equal(stats.indicators.length, 12);
+  assert.ok(stats.total >= 8000);
+  let total = 0;
+  for (const p of stats.parts) total += JSON.parse(readFileSync(new URL(`../public/data/${p}`, import.meta.url), 'utf8')).rows.length;
+  assert.equal(total, stats.total);
+  const support = JSON.parse(readFileSync(new URL('../public/data/support.json', import.meta.url), 'utf8'));
+  assert.ok(support.foodbank.total >= 300);
+  assert.ok(support.jisou.total >= 240);
+  assert.match(main, /data\/statistics\.json/);
+  assert.match(main, /フードバンクオープンリスト/);
+  assert.match(main, /全国児童相談所一覧/);
+});
