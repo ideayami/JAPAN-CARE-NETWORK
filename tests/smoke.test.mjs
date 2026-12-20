@@ -45,3 +45,14 @@ test('追加実データ（統計・フードバンク・児童相談所）が�
   assert.match(main, /フードバンクオープンリスト/);
   assert.match(main, /全国児童相談所一覧/);
 });
+test('困りごとガイドと検索強化・統計グラフがある', () => {
+  assert.match(main, /困りごとガイド/);
+  assert.match(main, /#\/guide/);
+  assert.match(main, /児童相談所虐待対応ダイヤル「189」/);
+  assert.match(main, /診断・介護認定の判定・給付受給資格の確定・受け入れ保証は行いません/);
+  assert.match(main, /normalizeText/);
+  assert.match(main, /検索結果をCSVで保存/);
+  assert.match(main, /ブックマーク済み/);
+  assert.match(main, /chart-bar/);
+  assert.match(main, /前回公表値/);
+});
