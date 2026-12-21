@@ -85,7 +85,18 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
 }
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
+const FONT_SIZE_KEY = 'japan-care-network:font-size';
+function applyFontSize(value: string): void {
+  const size = ['standard', 'large', 'xlarge'].includes(value) ? value : 'standard';
+  document.documentElement.dataset.fontSize = size;
+  try { localStorage.setItem(FONT_SIZE_KEY, size); } catch { /* 保存できない環境では表示のみ */ }
+  document.querySelectorAll<HTMLButtonElement>('[data-font-size-button]').forEach((b) => {
+    b.setAttribute('aria-pressed', String(b.dataset.fontSizeButton === size));
+  });
+}
+
 app.innerHTML = `
+  <a class="skip-link" href="#page-root">本文へ移動</a>
   <header class="site-header">
     <div class="site-header-inner">
       <a class="site-logo" href="#/">JAPAN CARE NETWORK</a>
@@ -100,14 +111,24 @@ app.innerHTML = `
         <a href="#/sources">データソース</a>
         <a href="#/about">運用方針</a>
       </nav>
+      <div class="font-size-controls" role="group" aria-label="文字の大きさ">
+        <span>文字の大きさ</span>
+        <button type="button" class="button secondary" data-font-size-button="standard" aria-pressed="true">標準</button>
+        <button type="button" class="button secondary" data-font-size-button="large" aria-pressed="false">大</button>
+        <button type="button" class="button secondary" data-font-size-button="xlarge" aria-pressed="false">特大</button>
+      </div>
     </div>
   </header>
-  <main id="page-root" class="site-main"></main>
+  <main id="page-root" class="site-main" tabindex="-1"></main>
   <footer class="site-footer">
     <p>JAPAN CARE NETWORK — 全国医療・介護・福祉・生活支援ネットワーク</p>
     <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。統計は総務省統計局「統計ダッシュボード」（2026年12月21日再取得）、フードバンクは農林水産省、児童相談所はこども家庭庁の公表データを加工して作成（2026年12月20日取得）。</p>
     <p>開発・運用は完全無料です。緊急時は119などの公的な緊急窓口を優先してください。</p>
   </footer>`;
+document.querySelectorAll<HTMLButtonElement>('[data-font-size-button]').forEach((b) => {
+  b.addEventListener('click', () => applyFontSize(b.dataset.fontSizeButton ?? 'standard'));
+});
+try { applyFontSize(localStorage.getItem(FONT_SIZE_KEY) ?? 'standard'); } catch { applyFontSize('standard'); }
 const rootElement = app.querySelector<HTMLElement>('#page-root');
 if (!rootElement) throw new Error('#page-root が見つかりません');
 const root: HTMLElement = rootElement;
@@ -218,6 +239,25 @@ function facilityCard(f: Facility): HTMLElement {
     }
   });
   actions.append(save);
+  if (address) {
+    const mapLink = el('a', 'button secondary', '地図で見る');
+    mapLink.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${address}`)}`;
+    mapLink.target = '_blank'; mapLink.rel = 'noopener noreferrer';
+    mapLink.setAttribute('aria-label', `${name}を地図で見る（外部サイト）`);
+    const copy = el('button', 'button secondary', '住所をコピー');
+    copy.type = 'button';
+    copy.setAttribute('aria-label', `${name}の住所をコピー`);
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(`${name} ${address}`);
+        copy.textContent = 'コピーしました';
+      } catch {
+        copy.textContent = 'コピーできませんでした';
+      }
+      window.setTimeout(() => { copy.textContent = '住所をコピー'; }, 2000);
+    });
+    actions.append(mapLink, copy);
+  }
   card.append(actions);
   return card;
 }
@@ -356,6 +396,7 @@ async function renderSearch(params: URLSearchParams): Promise<void> {
   controls.append(keyword, prefSelect, catSelect, sourceSelect, sortSelect);
 
   const count = el('p', 'meta');
+  count.setAttribute('aria-live', 'polite');
   const list = el('div', 'card-grid');
   const more = el('button', 'button secondary', 'もっと見る');
   more.type = 'button';
@@ -452,11 +493,20 @@ function renderBookmarks(): void {
     el('p', '', 'ブックマークはこのブラウザ内にのみ保存されます。病歴・診断情報・介護記録などの個人情報は登録しないでください。'));
   const key = 'japan-care-network:bookmarks';
   let items = loadBookmarks();
+  const bookmarkSearch = el('input', 'input');
+  bookmarkSearch.placeholder = 'ブックマークを名称・分類・メモで検索';
+  bookmarkSearch.setAttribute('aria-label', 'ブックマークを検索');
+  const bookmarkCount = el('p', 'meta');
+  bookmarkCount.setAttribute('aria-live', 'polite');
   const card = el('div', 'card');
   const draw = () => {
     card.replaceChildren();
+    const q = bookmarkSearch.value.trim();
+    const shownItems = items.filter((i) => !q || `${i.title} ${i.category} ${i.note}`.includes(q));
+    bookmarkCount.textContent = `保存済み ${fmt(items.length)}件中 ${fmt(shownItems.length)}件を表示中（このブラウザ内にのみ保存）`;
     if (!items.length) card.append(el('p', '', 'ブックマークはまだありません。'));
-    for (const item of items) {
+    else if (!shownItems.length) card.append(el('p', '', '検索に該当するブックマークがありません。'));
+    for (const item of shownItems) {
       const row = el('div', 'row task-row');
       const del = el('button', 'button secondary', '削除');
       del.type = 'button';
@@ -470,6 +520,34 @@ function renderBookmarks(): void {
       card.append(row);
     }
   };
+  bookmarkSearch.addEventListener('input', draw);
+  const bookmarkTools = el('div', 'row');
+  const exportCsv = el('button', 'button secondary', 'ブックマークをCSVで保存');
+  exportCsv.type = 'button';
+  exportCsv.addEventListener('click', () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = [['名称', '分類', 'メモ・公式URL'].map(esc).join(','),
+      ...items.map((i) => [i.title, i.category, i.note].map(esc).join(','))];
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'japan-care-network-bookmarks.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  const printButton = el('button', 'button secondary', '印刷する');
+  printButton.type = 'button';
+  printButton.addEventListener('click', () => window.print());
+  const clearAll = el('button', 'button secondary', 'すべて削除');
+  clearAll.type = 'button';
+  clearAll.addEventListener('click', () => {
+    if (!items.length) return;
+    if (!window.confirm(`ブックマーク${items.length}件をすべて削除しますか？この操作は取り消せません。`)) return;
+    items = [];
+    localStorage.setItem(key, JSON.stringify(items));
+    draw();
+  });
+  bookmarkTools.append(exportCsv, printButton, clearAll);
   draw();
   const form = el('form', 'form');
   const title = el('input', 'input'); title.required = true; title.placeholder = '施設・窓口の名称';
@@ -485,7 +563,7 @@ function renderBookmarks(): void {
     draw();
     form.reset();
   });
-  page.append(card, form);
+  page.append(bookmarkSearch, bookmarkCount, bookmarkTools, card, form);
   root.replaceChildren(page);
 }
 
@@ -500,10 +578,38 @@ async function renderRegions(): Promise<void> {
     const search = el('input', 'input');
     search.placeholder = '都道府県名で検索';
     search.setAttribute('aria-label', '都道府県名で検索');
+    const sortSelect = el('select', 'input');
+    sortSelect.setAttribute('aria-label', '地域別の並び順');
+    for (const [v, t] of [['', '並び順：都道府県順'], ['medical', '並び順：医療機関・薬局等が多い順'], ['care', '並び順：介護事業所が多い順'], ['hospital', '並び順：病院が多い順'], ['tokuyo', '並び順：介護老人福祉施設が多い順'], ['medical-asc', '並び順：医療機関・薬局等が少ない順'], ['care-asc', '並び順：介護事業所が少ない順']] as const) {
+      const o = el('option', '', t); o.value = v; sortSelect.append(o);
+    }
+    const regionCsv = el('button', 'button secondary', '地域別集計を出典付きCSVで保存');
+    regionCsv.type = 'button';
+    regionCsv.addEventListener('click', () => {
+      const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+      const lines = [['都道府県', '医療機関・薬局等', '病院', '診療所', '歯科診療所', '薬局', '介護事業所', '介護老人福祉施設', '介護老人保健施設', 'グループホーム', '出典'].map(esc).join(','),
+        ...meta.prefectures.map((p) => [p.name, p.medical, p.hospital, p.clinic, p.dental, p.pharmacy, p.care, p.tokuyo, p.roken, p.groupHome,
+          '厚生労働省 医療情報ネットのオープンデータ（2026年6月1日時点）／介護サービス情報公表システムから抽出したデータ（2026年6月末時点）'].map(esc).join(','))];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'japan-care-network-regions.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    const regionControls = el('div', 'filter-row');
+    regionControls.append(search, sortSelect);
     const wrap = el('div', 'table-wrap');
     const draw = () => {
       const q = search.value.trim();
       const rows = meta.prefectures.filter((p) => !q || p.name.includes(q));
+      const sortKey = sortSelect.value;
+      if (sortKey === 'medical') rows.sort((a, b) => b.medical - a.medical);
+      else if (sortKey === 'care') rows.sort((a, b) => b.care - a.care);
+      else if (sortKey === 'hospital') rows.sort((a, b) => b.hospital - a.hospital);
+      else if (sortKey === 'tokuyo') rows.sort((a, b) => b.tokuyo - a.tokuyo);
+      else if (sortKey === 'medical-asc') rows.sort((a, b) => a.medical - b.medical);
+      else if (sortKey === 'care-asc') rows.sort((a, b) => a.care - b.care);
       const table = el('table', 'data-table');
       const head = el('tr', '');
       for (const h of ['都道府県', '医療機関・薬局等', '病院', '診療所', '歯科診療所', '薬局', '介護事業所', '介護老人福祉施設', '介護老人保健施設', 'グループホーム', '検索']) {
@@ -527,11 +633,25 @@ async function renderRegions(): Promise<void> {
         const tr = el('tr', ''); const td = el('td', '', '該当する都道府県がありません。'); td.colSpan = 11; tr.append(td); tbody.append(tr);
       }
       table.append(tbody);
+      const tfoot = el('tfoot', '');
+      const totalRow = el('tr', '');
+      totalRow.append(el('td', '', '全国合計（47都道府県）'));
+      const sums = [meta.prefectures.reduce((a, p) => a + p.medical, 0), meta.prefectures.reduce((a, p) => a + p.hospital, 0),
+        meta.prefectures.reduce((a, p) => a + p.clinic, 0), meta.prefectures.reduce((a, p) => a + p.dental, 0),
+        meta.prefectures.reduce((a, p) => a + p.pharmacy, 0), meta.prefectures.reduce((a, p) => a + p.care, 0),
+        meta.prefectures.reduce((a, p) => a + p.tokuyo, 0), meta.prefectures.reduce((a, p) => a + p.roken, 0),
+        meta.prefectures.reduce((a, p) => a + p.groupHome, 0)];
+      for (const v of sums) totalRow.append(el('td', 'num', fmt(v)));
+      totalRow.append(el('td', '', ''));
+      tfoot.append(totalRow);
+      table.append(tfoot);
       wrap.replaceChildren(table);
     };
     search.addEventListener('input', draw);
+    sortSelect.addEventListener('input', draw);
     draw();
-    page.append(search, wrap);
+    page.append(regionControls, regionCsv, wrap,
+      el('p', 'meta', '件数が多い・少ないことは、人口規模の違いを調整していないため、支援の充実度や受け入れ可否を示すものではありません。'));
   } catch {
     page.append(el('p', '', 'データの読み込みに失敗しました。再読み込みしてください。'));
   }

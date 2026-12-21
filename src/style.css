@@ -42,3 +42,18 @@ body { margin:0; font-family: system-ui, -apple-system, "Hiragino Kaku Gothic Pr
 .chart-bar { background:var(--primary); height:100%; border-radius:6px; }
 .chart-value { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .button:disabled { opacity:.45; cursor:not-allowed; }
+html[data-font-size="large"] { font-size: 112.5%; }
+html[data-font-size="xlarge"] { font-size: 125%; }
+.skip-link { position:absolute; left:-9999px; top:0; background:#fff; color:var(--primary); padding:10px 16px; z-index:10; }
+.skip-link:focus { left:8px; top:8px; }
+.font-size-controls { display:flex; flex-wrap:wrap; gap:6px; align-items:center; color:var(--muted); font-size:.9rem; }
+.font-size-controls .button[aria-pressed="true"] { background:var(--primary); color:#fff; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline:3px solid #f59e0b; outline-offset:2px; }
+.data-table tfoot td { font-weight:700; background:var(--bg); border-top:2px solid var(--border); }
+@media print {
+  .site-header, .site-footer, .font-size-controls, .skip-link, button, .filter-row { display:none !important; }
+  body { background:#fff; }
+  .site-main { max-width:none; padding:0; }
+  .card, .table-wrap { border:0; }
+  a { color:var(--text); text-decoration:none; }
+}
