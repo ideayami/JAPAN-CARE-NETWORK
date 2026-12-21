@@ -62,3 +62,14 @@ test('困りごとガイドと検索強化・統計グラフがある', () => {
   assert.match(main, /表示中の統計を出典付きCSVで保存/);
   assert.match(main, /28指標/);
 });
+test('文字サイズ切替・地図リンク・ブックマーク書き出し・地域別並び替えがある', () => {
+  assert.match(main, /文字の大きさ/);
+  assert.match(main, /data-font-size-button/);
+  assert.match(main, /本文へ移動/);
+  assert.match(main, /地図で見る/);
+  assert.match(main, /住所をコピー/);
+  assert.match(main, /ブックマークをCSVで保存/);
+  assert.match(main, /地域別集計を出典付きCSVで保存/);
+  assert.match(main, /全国合計（47都道府県）/);
+  assert.match(main, /aria-live/);
+});
