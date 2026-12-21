@@ -33,8 +33,11 @@ test('実データ（metaと施設一覧）が組み込まれている', () => {
 });
 test('追加実データ（統計・フードバンク・児童相談所）が組み込まれている', () => {
   const stats = JSON.parse(readFileSync(new URL('../public/data/statistics.json', import.meta.url), 'utf8'));
-  assert.equal(stats.indicators.length, 12);
-  assert.ok(stats.total >= 8000);
+  assert.equal(stats.indicators.length, 28);
+  assert.ok(stats.total >= 17000);
+  assert.equal(stats.retrievedAt, '2026-12-21');
+  assert.ok(stats.indicators.some((i) => i.indicator === '介護老人福祉施設数'));
+  assert.ok(stats.indicators.some((i) => i.indicator === '保育所等利用待機児童数'));
   let total = 0;
   for (const p of stats.parts) total += JSON.parse(readFileSync(new URL(`../public/data/${p}`, import.meta.url), 'utf8')).rows.length;
   assert.equal(total, stats.total);
@@ -55,4 +58,7 @@ test('困りごとガイドと検索強化・統計グラフがある', () => {
   assert.match(main, /ブックマーク済み/);
   assert.match(main, /chart-bar/);
   assert.match(main, /前回公表値/);
+  assert.match(main, /都道府県ランキング/);
+  assert.match(main, /表示中の統計を出典付きCSVで保存/);
+  assert.match(main, /28指標/);
 });

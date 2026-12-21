@@ -11,7 +11,7 @@ const SOURCES = [
   { name: '厚生労働省「介護サービスの情報公表システム オープンデータ」', url: 'https://www.mhlw.go.jp/stf/kaigo-kouhyou_opendata.html', note: '介護サービス事業所35種類（2026年6月末時点、2026年7月9日出力）', status: '取得済み・集計と抽出一覧を掲載（2026年12月20日取得）。介護サービス情報公表システムから抽出したデータを加工して作成' },
   { name: 'こども家庭庁', url: 'https://www.cfa.go.jp/', note: '子ども・家庭支援情報', status: '公式情報で確認（2026年12月20日確認）。児童相談所一覧・虐待対応ダイヤル189等の公式案内へリンク。一覧データの取り込みは利用条件確認後' },
   { name: 'WAM NET（独立行政法人福祉医療機構）', url: 'https://www.wam.go.jp/sfkohyoout/', note: '障害福祉サービス事業所検索（全国の事業所を名称・所在地・サービス提供地域等で検索可能）', status: '公式情報で確認（2026年12月20日確認）。事業所検索は公式システムへリンク' },
-  { name: '総務省統計局「統計ダッシュボード」', url: 'https://dashboard.e-stat.go.jp/', note: '医師数・看護師数・病院数・病床数・生活保護・出生数等12指標の都道府県別年次値（2005年以降）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）' },
+  { name: '総務省統計局「統計ダッシュボード」', url: 'https://dashboard.e-stat.go.jp/', note: '医師数・看護師数・病院数・病床数・訪問看護・介護施設・保育・待機児童・生活保護・出生数等28指標の都道府県別年次値（2005年以降）', status: '取得済み・実データページに掲載（2026年12月21日再取得・拡充）。公共データ利用規約（第1.0版）（PDL1.0）' },
   { name: '農林水産省「フードバンクオープンリスト」', url: 'https://www.maff.go.jp/j/syouan/access/index.html', note: 'フードバンク活動団体351件（令和8年11月時点）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示' },
   { name: 'こども家庭庁「全国児童相談所一覧」', url: 'https://www.cfa.go.jp/policies/jidougyakutai/jisou-ichiran/', note: '児童相談所・支所等262件（令和8年4月1日現在）', status: '取得済み・実データページに掲載（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示' },
   { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '人口・高齢化・地域統計', status: '公式情報で確認（2026年12月20日確認）。政府統計の総合窓口へリンク' },
@@ -105,7 +105,7 @@ app.innerHTML = `
   <main id="page-root" class="site-main"></main>
   <footer class="site-footer">
     <p>JAPAN CARE NETWORK — 全国医療・介護・福祉・生活支援ネットワーク</p>
-    <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。統計は総務省統計局「統計ダッシュボード」、フードバンクは農林水産省、児童相談所はこども家庭庁の公表データを加工して作成（いずれも2026年12月20日取得）。</p>
+    <p>出典：厚生労働省「医療情報ネットのオープンデータ」（2026年6月1日時点）、厚生労働省「介護サービス情報公表システムから抽出したデータ」（2026年6月末時点）を加工して作成。2026年12月20日取得。統計は総務省統計局「統計ダッシュボード」（2026年12月21日再取得）、フードバンクは農林水産省、児童相談所はこども家庭庁の公表データを加工して作成（2026年12月20日取得）。</p>
     <p>開発・運用は完全無料です。緊急時は119などの公的な緊急窓口を優先してください。</p>
   </footer>`;
 const rootElement = app.querySelector<HTMLElement>('#page-root');
@@ -151,7 +151,7 @@ async function renderHome(): Promise<void> {
     ['支援分類一覧', '医療5分類＋介護サービス35種類の全件件数', '#/categories'],
     ['ブックマーク', '気になる施設・窓口を保存（このブラウザ内）', '#/bookmarks'],
     ['地域別支援情報', '47都道府県の医療・介護事業所数（全件集計）', '#/regions'],
-    ['実データ', '医療・福祉統計12指標、フードバンク351件、児童相談所262件', '#/data'],
+    ['実データ', '医療・介護・福祉統計28指標、フードバンク351件、児童相談所262件', '#/data'],
     ['データソース', '公的情報源・取得日・利用条件', '#/sources'],
     ['運用方針', 'AI安全ルールと無料運用', '#/about'],
   ];
@@ -567,6 +567,21 @@ async function renderData(): Promise<void> {
     const summary = el('div', 'card-grid');
     const chart = el('div', 'card chart-card');
     const wrap = el('div', 'table-wrap');
+    const ranking = el('div', 'table-wrap');
+    const csvBtn = el('button', 'button secondary', '表示中の統計を出典付きCSVで保存');
+    csvBtn.type = 'button';
+    csvBtn.addEventListener('click', () => {
+      const sel = rows.filter((r) => r[1] === indSelect.value && r[0] === prefSelect.value).sort((a, b) => a[2] - b[2]);
+      const esc = (v: string | number) => `"${String(v).replaceAll('"', '""')}"`;
+      const lines = [['都道府県', '指標', '年', '値', '単位', '出典', '取得日'].map(esc).join(','),
+        ...sel.map((r) => [r[0], r[1], r[2], r[3], r[4], statsMeta.source, statsMeta.retrievedAt].map(esc).join(','))];
+      const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+      const a = el('a', '');
+      a.href = URL.createObjectURL(blob);
+      a.download = `care-statistics-${prefSelect.value}-${indSelect.value}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
     const drawStats = () => {
       const sel = rows.filter((r) => r[1] === indSelect.value && r[0] === prefSelect.value).sort((a, b) => a[2] - b[2]);
       summary.replaceChildren();
@@ -606,9 +621,26 @@ async function renderData(): Promise<void> {
       for (const r of sel) { const tr = el('tr', ''); tr.append(el('td', '', r[0]), el('td', '', r[1]), el('td', 'num', String(r[2])), el('td', 'num', fmt(r[3])), el('td', '', r[4])); tbody.append(tr); }
       if (!sel.length) { const tr = el('tr', ''); const td = el('td', '', 'この組み合わせの公表値はありません（データなし）。'); td.colSpan = 5; tr.append(td); tbody.append(tr); }
       table.append(tbody); wrap.replaceChildren(table);
+      // 選択指標の最新公表年における47都道府県ランキング（公表値がある県のみ）
+      const indRows = rows.filter((r) => r[1] === indSelect.value);
+      const latestYear = indRows.length ? Math.max(...indRows.map((r) => r[2])) : 0;
+      const ranked = indRows.filter((r) => r[2] === latestYear).sort((a, b) => b[3] - a[3]);
+      const rTable = el('table', 'data-table');
+      const rHead = el('tr', ''); for (const h of ['順位', '都道府県', `${indSelect.value}（${latestYear}年）`, '単位']) rHead.append(el('th', '', h));
+      const rThead = el('thead', ''); rThead.append(rHead); rTable.append(rThead);
+      const rBody = el('tbody', '');
+      ranked.forEach((r, i) => {
+        const tr = el('tr', '');
+        tr.append(el('td', 'num', String(i + 1)), el('td', '', r[0] + (r[0] === prefSelect.value ? '（選択中）' : '')), el('td', 'num', fmt(r[3])), el('td', '', r[4]));
+        rBody.append(tr);
+      });
+      if (!ranked.length) { const tr = el('tr', ''); const td = el('td', '', '公表値はありません（データなし）。'); td.colSpan = 4; tr.append(td); rBody.append(tr); }
+      rTable.append(rBody);
+      ranking.replaceChildren(el('h3', '', `都道府県ランキング（${indSelect.value}・最新公表年 ${latestYear}年）`),
+        el('p', 'meta', '公式統計の公表値による順位です。人口規模の違いを調整していないため、支援の充実度や受け入れ可否を示すものではありません。'), rTable);
     };
     indSelect.addEventListener('input', drawStats); prefSelect.addEventListener('input', drawStats); drawStats();
-    page.append(controls, summary, chart, wrap);
+    page.append(controls, summary, chart, csvBtn, wrap, ranking);
 
     const listSection = (title: string, meta: { source: string; note: string; total: number }, items: string[][], card: (r: string[]) => HTMLElement) => {
       const sec = el('section', '');
@@ -660,7 +692,7 @@ function renderSources(): void {
     el('p', '', '1）医療機関・薬局等：出典「厚生労働省 医療情報ネットのオープンデータ」（2026年6月1日時点、2026年12月20日取得）。厚生労働省ホームページの利用規約（公共データ利用規約／CC BY 4.0互換）の条件の下、出典を表示して利用しています。本サイトは同データを加工して作成したもので、国が作成したものではありません。'),
     el('p', '', '2）介護サービス事業所：出典「厚生労働省 介護サービスの情報公表システム オープンデータ」（2026年6月末時点・2026年7月9日出力、2026年12月20日取得）。介護サービス情報公表システムから抽出したデータであることを表示し、厚生労働省ホームページの利用規約の条件の下で、加工して利用しています。'),
     el('p', '', '詳細一覧は全件ではなく、都道府県・分類ごとに住所順で均等に抽出した一部です。全件の件数は分類・地域別の集計表に掲載しています。施設の現在の営業状況・空き状況・受け入れ可否は未確認です。利用前に公式ページ・施設へ確認してください。'),
-    el('p', '', '3）医療・福祉統計：出典「総務省統計局 統計ダッシュボード」（2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）の条件の下、出典を表示して利用しています。統計ダッシュボードを加工して作成したもので、サービスの内容は総務省統計局によって保証されたものではありません。'),
+    el('p', '', '3）医療・介護・福祉統計28指標：出典「総務省統計局 統計ダッシュボード」（2026年12月21日再取得・拡充）。定員数は公式統計の定員であり、現在の空き状況・受け入れ可否を示すものではありません。公共データ利用規約（第1.0版）（PDL1.0）の条件の下、出典を表示して利用しています。統計ダッシュボードを加工して作成したもので、サービスの内容は総務省統計局によって保証されたものではありません。'),
     el('p', '', '4）フードバンク：出典「農林水産省 フードバンクオープンリスト」（令和8年11月時点、2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示して利用しています。利用可否・在庫は公式提供情報がないため掲載していません。'),
     el('p', '', '5）児童相談所：出典「こども家庭庁 全国児童相談所一覧」（令和8年4月1日現在、2026年12月20日取得）。公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示して利用しています。'),
     el('p', '', '障害福祉サービス・地域包括支援センター・児童相談所・生活困窮者支援・DV相談窓口・フードバンクについては、公式ページで確認した案内を支援分類ページの「その他の支援窓口ガイド」に掲載しています（確認日：2026年12月20日、確認状態：公式情報で確認）。事業所・窓口の一覧データそのものは各公式システムで確認してください。'),
