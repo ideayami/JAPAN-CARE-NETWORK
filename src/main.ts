@@ -159,9 +159,34 @@ function sourceCards(): HTMLElement {
   return grid;
 }
 
+const EMERGENCY_DIALS: Array<[string, string, string]> = [
+  ['119', '消防・救急', '命の危険・急な体調悪化・火災'],
+  ['110', '警察', '事件・事故・暴力の危険'],
+  ['189', '児童相談所虐待対応ダイヤル（通話料無料）', 'こどもの虐待かもと思ったとき'],
+  ['0120-189-783', '児童相談所相談専用ダイヤル（通話料無料）', '一般的な子育て相談'],
+  ['#8008', 'DV相談ナビ（通話料は発信者負担）', '最寄りの配偶者暴力相談支援センターへ転送'],
+  ['0120-279-889', 'DV相談プラス（24時間受付・通話料無料）', 'DVの電話相談'],
+];
+function emergencyDialCard(): HTMLElement {
+  const card = el('article', 'card notice');
+  card.append(el('h2', '', '緊急・相談ダイヤル早見表'),
+    el('p', '', '緊急時は検索より先に電話してください。相談先は公式情報で確認済みです（確認日：2026年12月20日／確認状態：公式情報で確認）。'));
+  const grid = el('div', 'card-grid');
+  for (const [number, name, note] of EMERGENCY_DIALS) {
+    const item = el('article', 'card stat-card');
+    const link = el('a', 'button secondary', `${number}へ電話`);
+    link.href = `tel:${number.replace('#', '%23')}`;
+    link.setAttribute('aria-label', `${name} ${number}へ電話`);
+    item.append(el('p', 'stat-value', number), el('p', 'stat-label', name), el('p', 'meta', note), link);
+    grid.append(item);
+  }
+  card.append(grid);
+  return card;
+}
+
 async function renderHome(): Promise<void> {
   const page = el('section', '');
-  page.append(el('h1', '', '必要な支援を、すべての地域へ'), notice());
+  page.append(el('h1', '', '必要な支援を、すべての地域へ'), notice(), emergencyDialCard());
   const stats = el('div', 'card-grid');
   stats.append(el('p', '', '実データを読み込んでいます…'));
   page.append(stats);
@@ -496,13 +521,20 @@ function renderBookmarks(): void {
   const bookmarkSearch = el('input', 'input');
   bookmarkSearch.placeholder = 'ブックマークを名称・分類・メモで検索';
   bookmarkSearch.setAttribute('aria-label', 'ブックマークを検索');
+  const bookmarkCategory = el('select', 'input');
+  bookmarkCategory.setAttribute('aria-label', 'ブックマークを分類で絞り込み');
+  const allBookmarkCategories = el('option', '', 'すべての分類'); allBookmarkCategories.value = '';
+  bookmarkCategory.append(allBookmarkCategories);
+  for (const c of [...new Set([...BOOKMARK_CATEGORIES, ...items.map((i) => i.category)])]) {
+    const o = el('option', '', c); o.value = c; bookmarkCategory.append(o);
+  }
   const bookmarkCount = el('p', 'meta');
   bookmarkCount.setAttribute('aria-live', 'polite');
   const card = el('div', 'card');
   const draw = () => {
     card.replaceChildren();
     const q = bookmarkSearch.value.trim();
-    const shownItems = items.filter((i) => !q || `${i.title} ${i.category} ${i.note}`.includes(q));
+    const shownItems = items.filter((i) => (!q || `${i.title} ${i.category} ${i.note}`.includes(q)) && (!bookmarkCategory.value || i.category === bookmarkCategory.value));
     bookmarkCount.textContent = `保存済み ${fmt(items.length)}件中 ${fmt(shownItems.length)}件を表示中（このブラウザ内にのみ保存）`;
     if (!items.length) card.append(el('p', '', 'ブックマークはまだありません。'));
     else if (!shownItems.length) card.append(el('p', '', '検索に該当するブックマークがありません。'));
@@ -521,6 +553,7 @@ function renderBookmarks(): void {
     }
   };
   bookmarkSearch.addEventListener('input', draw);
+  bookmarkCategory.addEventListener('input', draw);
   const bookmarkTools = el('div', 'row');
   const exportCsv = el('button', 'button secondary', 'ブックマークをCSVで保存');
   exportCsv.type = 'button';
@@ -563,7 +596,9 @@ function renderBookmarks(): void {
     draw();
     form.reset();
   });
-  page.append(bookmarkSearch, bookmarkCount, bookmarkTools, card, form);
+  const bookmarkControls = el('div', 'filter-row');
+  bookmarkControls.append(bookmarkSearch, bookmarkCategory);
+  page.append(bookmarkControls, bookmarkCount, bookmarkTools, card, form);
   root.replaceChildren(page);
 }
 
@@ -768,20 +803,43 @@ async function renderData(): Promise<void> {
         el('p', 'meta', `出典：${meta.source}／取得日：${support.retrievedAt}／利用条件：公共データ利用規約（第1.0版）（PDL1.0）に基づき出典を表示`),
         el('p', '', meta.note));
       const search = el('input', 'input'); search.placeholder = '名称・住所・都道府県で検索'; search.setAttribute('aria-label', `${title}を検索`);
-      const count = el('p', 'meta'); const grid = el('div', 'card-grid');
+      const prefFilter = el('select', 'input'); prefFilter.setAttribute('aria-label', `${title}を都道府県で絞り込み`);
+      const allPrefs = el('option', '', 'すべての都道府県'); allPrefs.value = '__all__'; prefFilter.append(allPrefs);
+      const prefCounts = new Map<string, number>();
+      for (const r of items) prefCounts.set(r[1] ?? '', (prefCounts.get(r[1] ?? '') ?? 0) + 1);
+      for (const pref of PREFECTURES) {
+        if (!prefCounts.has(pref)) continue;
+        const o = el('option', '', `${pref}（${fmt(prefCounts.get(pref) ?? 0)}件）`); o.value = pref; prefFilter.append(o);
+      }
+      if (prefCounts.has('')) { const o = el('option', '', `都道府県未掲載（${fmt(prefCounts.get('') ?? 0)}件）`); o.value = ''; prefFilter.append(o); }
+      const csvListBtn = el('button', 'button secondary', '表示条件の全件を出典付きCSVで保存'); csvListBtn.type = 'button';
+      let currentFiltered: string[][] = [];
+      csvListBtn.addEventListener('click', () => {
+        const esc = (v: string) => `"${v.replaceAll('"', '""')}"`;
+        const lines = [['名称', '都道府県', '所在地', '電話・補足', '公式URL・補足', '補足2', '補足3', '出典', '取得日'].map(esc).join(','),
+          ...currentFiltered.map((r) => [...r, meta.source, support.retrievedAt].map(esc).join(','))];
+        const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = el('a', ''); a.href = URL.createObjectURL(blob);
+        a.download = `japan-care-network-${title}.csv`; a.click(); URL.revokeObjectURL(a.href);
+      });
+      const count = el('p', 'meta'); count.setAttribute('aria-live', 'polite'); const grid = el('div', 'card-grid');
       const more = el('button', 'button secondary', 'もっと見る'); more.type = 'button';
       let shown = 60;
       const draw = () => {
         const q = search.value.trim();
-        const filtered = items.filter((r) => !q || r.join(' ').includes(q));
+        const filtered = items.filter((r) => (!q || r.join(' ').includes(q)) && (prefFilter.value === '__all__' || (r[1] ?? '') === prefFilter.value));
+        currentFiltered = filtered;
+        csvListBtn.disabled = !filtered.length;
         count.textContent = `${fmt(filtered.length)}件が該当（${fmt(Math.min(shown, filtered.length))}件を表示中）`;
         grid.replaceChildren(...filtered.slice(0, shown).map(card));
         if (!filtered.length) grid.append(el('p', '', '該当する項目がありません。'));
         more.style.display = filtered.length > shown ? '' : 'none';
       };
       search.addEventListener('input', () => { shown = 60; draw(); });
+      prefFilter.addEventListener('input', () => { shown = 60; draw(); });
       more.addEventListener('click', () => { shown += 60; draw(); });
-      draw(); sec.append(search, count, grid, more);
+      const listControls = el('div', 'filter-row'); listControls.append(search, prefFilter);
+      draw(); sec.append(listControls, csvListBtn, count, grid, more);
       return sec;
     };
     page.append(listSection('フードバンク活動団体', support.foodbank, support.foodbank.rows, (r) => {
