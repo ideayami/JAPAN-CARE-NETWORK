@@ -73,3 +73,11 @@ test('文字サイズ切替・地図リンク・ブックマーク書き出し�
   assert.match(main, /全国合計（47都道府県）/);
   assert.match(main, /aria-live/);
 });
+test('緊急ダイヤル早見表・実データ都道府県絞り込み・ブックマーク分類絞り込みがある', () => {
+  assert.match(main, /緊急・相談ダイヤル早見表/);
+  assert.match(main, /0120-279-889/);
+  assert.match(main, /tel:/);
+  assert.match(main, /を都道府県で絞り込み/);
+  assert.match(main, /表示条件の全件を出典付きCSVで保存/);
+  assert.match(main, /ブックマークを分類で絞り込み/);
+});
